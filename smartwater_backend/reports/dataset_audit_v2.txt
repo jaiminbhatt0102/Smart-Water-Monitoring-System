@@ -1,0 +1,11 @@
+[PASS] flow within 0-33 L/min (30 L/min + 10 % tolerance): max=30.80
+[PASS] non-zero flow readings >= 1 L/min (working range; <3 % edge readings tolerated): 1.7% of non-zero readings are below 1 L/min
+[PASS] flow quantised to pulse steps (1/7.5 L/min per 1 s): 100.0% of values sit on the pulse grid
+[PASS] sensor-to-sensor gain spread reaches datasheet tolerance (P99 >= 10 %): P99 |Q_out/Q_in - 1| = 14.2% across normal sessions (datasheet: each sensor +-10 %)
+[PASS] temperature in DS18B20 range: min=13.3 max=70.1
+[PASS] temperature quantised to 0.0625 C steps: 100.0% of values sit on the 12-bit grid
+[PASS] DS18B20 glitch codes (85.0 / -127.0) present for robustness tests: 220 rows
+[PASS] TDS within 0-1000 ppm module range: max=1000
+[PASS] rows above 55 C document that TDS is unreliable: 11219 rows above 55 C; probe is rated <= 55 C
+
+0 check(s) failed

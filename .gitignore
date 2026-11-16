@@ -1,0 +1,59 @@
+# Local secrets and environment-specific configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+credentials.*
+secrets/
+
+# Python environments, bytecode, and test/coverage output
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# JavaScript dependencies and generated builds
+node_modules/
+dist/
+build/
+
+# Local application state and logs
+logs/
+smartwater_backend/data/live/
+*.log
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+*.sqlite-wal
+*.sqlite-shm
+
+# Arduino build products
+smartwater_firmware/**/build/
+smartwater_firmware/**/*.elf
+smartwater_firmware/**/*.hex
+smartwater_firmware/**/*.bin
+smartwater_firmware/**/*.map
+
+# Editor, operating-system, and temporary files
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+*.swp
+*.swo
+*.tmp

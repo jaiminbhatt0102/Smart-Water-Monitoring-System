@@ -1,0 +1,41 @@
+{
+  "n_sessions": 75,
+  "per_label": {
+    "leakage": {
+      "faults": 11,
+      "missed": 0,
+      "delay_median_s": 2.0,
+      "delay_p90_s": 2.0,
+      "false_alarms": 0,
+      "fault_free_hours": 3.84,
+      "false_alarms_per_hour": 0.0
+    },
+    "blockage": {
+      "faults": 7,
+      "missed": 0,
+      "delay_median_s": 3.0,
+      "delay_p90_s": 6.0,
+      "false_alarms": 4,
+      "fault_free_hours": 3.99,
+      "false_alarms_per_hour": 1.003
+    },
+    "high_temp": {
+      "faults": 20,
+      "missed": 0,
+      "delay_median_s": 2.0,
+      "delay_p90_s": 2.0,
+      "false_alarms": 0,
+      "fault_free_hours": 3.37,
+      "false_alarms_per_hour": 0.0
+    },
+    "bad_quality": {
+      "faults": 13,
+      "missed": 0,
+      "delay_median_s": 2.0,
+      "delay_p90_s": 2.0,
+      "false_alarms": 5,
+      "fault_free_hours": 3.6,
+      "false_alarms_per_hour": 1.389
+    }
+  }
+}

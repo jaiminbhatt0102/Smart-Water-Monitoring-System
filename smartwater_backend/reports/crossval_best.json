@@ -1,0 +1,40 @@
+{
+  "best_model": "random_forest",
+  "seed": 1792743028,
+  "epochs": 3,
+  "folds": 5,
+  "pooled_out_of_fold": {
+    "per_label": {
+      "leakage": {
+        "precision": 0.8957073429906396,
+        "recall": 0.8596001859600186,
+        "f1": 0.8772823974164715,
+        "accuracy": 0.9489691033315194
+      },
+      "blockage": {
+        "precision": 0.8878047011027278,
+        "recall": 0.8739510801642564,
+        "f1": 0.880823421445666,
+        "accuracy": 0.9789238196161545
+      },
+      "high_temp": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "accuracy": 1.0
+      },
+      "bad_quality": {
+        "precision": 0.9986579785599948,
+        "recall": 0.9999028654686741,
+        "f1": 0.9992800342994895,
+        "accuracy": 0.9997167778870357
+      }
+    },
+    "macro_f1": 0.9393464632904068,
+    "macro_precision": 0.9455425056633405,
+    "macro_recall": 0.9333635328982373,
+    "subset_accuracy": 0.9309860902937555,
+    "hamming_loss": 0.018097574791322582,
+    "n_samples": 314241
+  }
+}

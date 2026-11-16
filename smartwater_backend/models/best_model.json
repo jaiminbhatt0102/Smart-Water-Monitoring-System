@@ -1,0 +1,94 @@
+{
+  "name": "mlp",
+  "labels": [
+    "leakage",
+    "blockage",
+    "high_temp",
+    "bad_quality"
+  ],
+  "features": [
+    "flowsens_1",
+    "flowsens_2",
+    "Diff_flowsens",
+    "Temp",
+    "Water_Qua",
+    "Diff_pct",
+    "Diff_roll_mean",
+    "Diff_roll_std",
+    "flow1_roll_mean",
+    "flow1_roll_std",
+    "tds_valid"
+  ],
+  "metrics": {
+    "validation": {
+      "per_label": {
+        "leakage": {
+          "precision": 0.8767972934874542,
+          "recall": 0.8088426527958388,
+          "f1": 0.8414502164502164,
+          "accuracy": 0.9278680452978828
+        },
+        "blockage": {
+          "precision": 0.9942922374429224,
+          "recall": 0.8585510103499261,
+          "f1": 0.9214493520232743,
+          "accuracy": 0.9817208271787297
+        },
+        "high_temp": {
+          "precision": 0.9985326485693323,
+          "recall": 1.0,
+          "f1": 0.9992657856093979,
+          "accuracy": 0.9997538158542589
+        },
+        "bad_quality": {
+          "precision": 0.9096884128529699,
+          "recall": 0.9458364970893445,
+          "f1": 0.9274103486784961,
+          "accuracy": 0.9639955686853766
+        }
+      },
+      "macro_f1": 0.9223939256903462,
+      "macro_precision": 0.9448276480881697,
+      "macro_recall": 0.9033075400587773,
+      "subset_accuracy": 0.8817700640078779,
+      "hamming_loss": 0.03166543574593796,
+      "n_samples": 16248
+    },
+    "test": {
+      "per_label": {
+        "leakage": {
+          "precision": 0.7191283292978208,
+          "recall": 0.7553407934893184,
+          "f1": 0.7367898784420739,
+          "accuracy": 0.9327374160010143
+        },
+        "blockage": {
+          "precision": 0.9497523000707714,
+          "recall": 0.9510985116938342,
+          "f1": 0.9504249291784702,
+          "accuracy": 0.9911246354760999
+        },
+        "high_temp": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "accuracy": 1.0
+        },
+        "bad_quality": {
+          "precision": 0.9709944751381215,
+          "recall": 1.0,
+          "f1": 0.9852838121934128,
+          "accuracy": 0.9946747812856599
+        }
+      },
+      "macro_f1": 0.9181246549534893,
+      "macro_precision": 0.9099687761266784,
+      "macro_recall": 0.9266098262957881,
+      "subset_accuracy": 0.9227843286420693,
+      "hamming_loss": 0.020365791809306453,
+      "n_samples": 15774
+    }
+  },
+  "dataset": "/home/claude/smartwater_backend/data/water_dataset_v3.csv",
+  "trained_at": "2026-10-30T01:30:56.704746+00:00"
+}

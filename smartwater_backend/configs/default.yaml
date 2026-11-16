@@ -1,0 +1,49 @@
+# Every threshold lives here. Nothing is hard-coded in the modules.
+paths:
+  dataset: data/water_dataset_v3.csv
+  model_dir: models
+  report_dir: reports
+  db: data/smartwater.db
+  live_dir: data/live          # every ESP2 batch is also written here as standard CSV
+
+labels: [leakage, blockage, high_temp, bad_quality]
+
+thresholds:
+  t_max_c: 45.0              # water hotter than this is "too hot for direct use"
+  tds_bad_ppm: 500.0         # TDS above this is "bad quality"
+  tds_worse_ppm: 900.0       # TDS above this is 'worse' quality (still counts as bad_quality)
+  tds_probe_max_temp_c: 55.0 # DFRobot probe must not be used above this -> TDS unreliable
+  leak_rel_diff: 0.15        # (Q_in - Q_out)/Q_in above this suggests a leak (calibrate on your rig!)
+  leak_min_flow_lpm: 3.0     # ignore leak rule below this inlet flow (sensor noise dominates)
+  blockage_min_flow_lpm: 1.0 # YF-S201 working range starts at 1 L/min
+  blockage_max_flow_lpm: 2.8 # both sensors this low while water is flowing => possible blockage
+
+features:
+  window: 5                  # rolling window (samples) for Diff/flow statistics
+  buffer_size: 30            # per-device history kept by the inference service
+
+alerts:
+  raise_after: 3             # consecutive positive samples needed to raise an alert
+  clear_after: 5             # consecutive negative samples needed to clear it (hysteresis)
+
+fusion:                      # model | rules | or | and   (per label)
+  leakage: model
+  blockage: model
+  high_temp: or
+  bad_quality: or
+
+sampling:
+  period_s: 1.0              # one record per second on ESP32 node 1
+
+training:
+  random_state: 42
+  select_by: macro_f1        # metric on the validation split used to pick the best model
+  svm_max_train_rows: 15000  # RBF-SVM is O(n^2): subsample for speed
+  models: [decision_tree, random_forest, gradient_boosting, svm, mlp]
+
+crossval:                    # "epoch" training: repeated, session-grouped k-fold
+  folds: 5                   # each session is tested once per epoch
+  epochs: 3                  # number of re-shuffled passes (new train/test sets every epoch)
+
+live:
+  save_csv: true               # write the converted readings to <live_dir>/<device>.csv

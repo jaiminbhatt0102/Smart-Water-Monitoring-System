@@ -1,0 +1,244 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc,fit,backgrounds}
+\usepackage{booktabs}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+% Placeholder marker for values that must come from YOUR experiments
+\newcommand{\tbd}[1]{\textcolor{red}{[#1]}}
+
+\tikzset{
+  blk/.style={draw, rounded corners=2pt, minimum height=7mm, align=center, font=\scriptsize, fill=blue!6},
+  sens/.style={draw, rounded corners=2pt, minimum height=6mm, minimum width=14mm, align=center, font=\scriptsize, fill=green!10},
+  dec/.style={draw, diamond, aspect=2.2, inner sep=1pt, align=center, font=\scriptsize, fill=yellow!15},
+  alrt/.style={draw, rounded corners=2pt, align=center, font=\scriptsize, fill=red!10},
+  arr/.style={-{Stealth[length=1.8mm]}, thick},
+  lbl/.style={font=\tiny, midway, fill=white, inner sep=1pt}
+}
+
+\begin{document}
+
+\title{An End-to-End AI-Enabled Smart Water Management Pipeline: Dual-Flow Leakage Detection, Temperature and Quality Monitoring over a Time-Division ESP32 Link with Real-Time User Alerts}
+
+\author{\IEEEauthorblockN{1\textsuperscript{st} Given Name Surname}
+\IEEEauthorblockA{\textit{dept. name of organization} \\
+\textit{name of organization}\\
+City, Country \\
+email address or ORCID}
+\and
+\IEEEauthorblockN{2\textsuperscript{nd} Given Name Surname}
+\IEEEauthorblockA{\textit{dept. name of organization} \\
+\textit{name of organization}\\
+City, Country \\
+email address or ORCID}
+\and
+\IEEEauthorblockN{3\textsuperscript{rd} Given Name Surname}
+\IEEEauthorblockA{\textit{dept. name of organization} \\
+\textit{name of organization}\\
+City, Country \\
+email address or ORCID}
+\and
+\IEEEauthorblockN{4\textsuperscript{th} Given Name Surname}
+\IEEEauthorblockA{\textit{dept. name of organization} \\
+\textit{name of organization}\\
+City, Country \\
+email address or ORCID}
+}
+
+\maketitle
+
+\begin{abstract}
+Most low-cost water-monitoring prototypes address a single concern, such as leak detection from inlet--outlet flow mismatch or water-quality classification, and stop at a local display or a generic mobile application. This paper presents a complete, reproducible pipeline that joins these concerns: two flow sensors (inlet and outlet), a temperature sensor and a water-quality sensor are sampled by a first ESP32 node, which batches the readings in tabular form and forwards them over a 2.4~GHz link to a second ESP32 node using a time-division schedule (about 90\% sensing, 10\% transmission). The second node acts as a gateway that feeds a trained machine-learning model, and the model output drives a web dashboard that raises plain-language alerts for leakage, excessive temperature and poor water quality. We describe the architecture, the communication schedule, the feature and model design, the alert logic and the evaluation protocol. Experimental results from our testbed are reported in Section~\ref{sec:results}.
+\end{abstract}
+
+\begin{IEEEkeywords}
+smart water management, leak detection, ESP32, ESP-NOW, time-division multiplexing, water quality, machine learning, IoT dashboard
+\end{IEEEkeywords}
+
+\section{Introduction}
+Water loss through undetected leakage and the use of water of unknown quality are two persistent problems in domestic, building-level and small-utility supply systems. Low-cost microcontrollers and Hall-effect flow sensors make continuous monitoring affordable, but published prototypes tend to be partial: they detect leaks, \emph{or} classify quality, \emph{or} show data, rarely all three in one chain that runs from raw sensor reading to a decision the end user can act on.
+
+This work contributes:
+\begin{enumerate}
+\item an end-to-end pipeline covering acquisition, preprocessing, wireless transfer, model inference, result delivery and user alerts (Fig.~\ref{fig:arch});
+\item a time-division schedule on the sensing node that separates a long sensing slot from a short batched transmission slot over the 2.4~GHz band;
+\item a feature set and learning formulation that combines the inlet--outlet flow difference, temperature and water-quality readings in a single multi-label model, with a deterministic rule layer kept as a safety baseline;
+\item three actionable alert classes written for non-expert users.
+\end{enumerate}
+
+\section{Related Work}
+Dual-sensor leak detection is well established. A patent family describes comparing an input and an output flow sensor, optionally with a temperature sensor, and setting the alarm threshold from a baseline flow difference measured during a test run \cite{b8}. Low-cost implementations use two YF-S201 sensors at the upstream and downstream ends of a pipe with an ESP32 that computes the flow difference and triggers a relay \cite{b9}. A mass-balance leak detection prototype using flow sensors at the inlet and outlet stations, with results shown on a Blynk application, was reported for a regional water utility setting \cite{b10}. A project-level system embeds a feed-forward neural network on an ESP32 for multi-class leak localisation and reports an F1-score of about 88.8\% \cite{b11}.
+
+For quality, an ESP32-based system with on-device TinyML for classifying water-impurity events was recently reported \cite{b12}. Open-source dashboards combine ESP32 nodes with flow, pH, TDS and turbidity sensors for visualisation \cite{b13}.
+
+To the best of our search, these works each cover a part of the problem. We did not find a single reported system that combines (i) inlet--outlet flow differencing, (ii) temperature and quality sensing, (iii) a scheduled two-node ESP32 link with batched tabular transfer, (iv) a learned model fusing these signals and (v) a user-facing dashboard with the three alert classes described here. Absence from our search is not proof of absence in the literature, and the claim should be read in that light.
+
+\section{System Architecture}
+\subsection{Overview}
+Fig.~\ref{fig:arch} shows the pipeline. Node~1 (ESP32) reads all sensors and buffers them. Node~2 (ESP32) receives the batches and forwards them to an inference service over Wi-Fi. The service returns a status, which the dashboard shows together with any alert.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[node distance=7mm and 8mm]
+\node[sens] (q1) {Flow sensor\\(inlet)};
+\node[sens, below=2mm of q1] (q2) {Flow sensor\\(outlet)};
+\node[sens, below=2mm of q2] (t) {Temperature\\sensor};
+\node[sens, below=2mm of t] (wq) {Water-quality\\sensor};
+\node[blk, right=10mm of $(q2)!0.5!(t)$, minimum width=24mm, minimum height=16mm] (esp1) {\textbf{ESP32 Node 1}\\acquire $\rightarrow$ filter\\$\rightarrow$ buffer table};
+\node[blk, right=18mm of esp1, minimum width=24mm, minimum height=16mm] (esp2) {\textbf{ESP32 Node 2}\\receive $\rightarrow$ validate\\$\rightarrow$ forward};
+\node[blk, right=26mm of esp2, minimum width=24mm, minimum height=16mm] (ml) {\textbf{Inference service}\\features $\rightarrow$ model\\$\rightarrow$ status};
+\node[blk, right=20mm of ml, minimum width=24mm, minimum height=16mm] (ui) {\textbf{Dashboard}\\status + alerts};
+\foreach \s in {q1,q2,t,wq} \draw[arr] (\s.east) -- (esp1.west);
+\draw[arr] (esp1) -- node[lbl, above=1pt]{2.4\,GHz, 10\% slot} (esp2);
+\draw[arr] (esp2) -- node[lbl, above=1pt]{Wi-Fi (HTTP/MQTT)} (ml);
+\draw[arr] (ml) -- node[lbl, above=1pt]{JSON result} (ui);
+\node[font=\scriptsize, below=2mm of esp1] {90\% sensing slot};
+\end{tikzpicture}
+\caption{Proposed end-to-end pipeline from sensing to user alerts.}
+\label{fig:arch}
+\end{figure*}
+
+\subsection{Sensing Node and Flow-Difference Principle}
+Two Hall-effect flow sensors are installed at the inlet and outlet of the monitored pipe section (Fig.~\ref{fig:pipe}). Pulses are counted in an interrupt routine and converted to flow rate $Q$ (L/min) once per sampling window. The flow difference and its relative form are
+\begin{align}
+\Delta Q &= Q_{\mathrm{in}} - Q_{\mathrm{out}},\label{eq:dq}\\
+\delta &= \frac{\Delta Q}{Q_{\mathrm{in}}}.\label{eq:delta}
+\end{align}
+In a leak-free section $\Delta Q \approx 0$ apart from sensor tolerance and transit delay; a leak makes outflow smaller than inflow, so $\Delta Q$ \emph{rises}. A leak is therefore flagged when $\delta$ exceeds a threshold $\tau_L$ for $N$ consecutive windows while $Q_{\mathrm{in}} > Q_{\min}$; the condition on $Q_{\min}$ suppresses false alarms when the pipe is idle or flow is below the sensor's usable range. $\tau_L$ is calibrated from a leak-free run, as suggested in \cite{b8}, rather than set to zero.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\draw[thick, fill=blue!10] (0,0) rectangle (7.6,0.5);
+\node[sens] at (1.2,1.1) (a) {Flow in\\$Q_{\mathrm{in}}$};
+\node[sens] at (6.2,1.1) (b) {Flow out\\$Q_{\mathrm{out}}$};
+\node[sens] at (3.0,1.1) (c) {Temp.\\$T$};
+\node[sens] at (4.6,1.1) (d) {Quality\\sensor};
+\foreach \x in {a,b,c,d} \draw[thick] (\x.south) -- ++(0,-0.2);
+\draw[arr] (-0.7,0.25) -- (0,0.25);
+\draw[arr] (7.6,0.25) -- (8.3,0.25);
+\draw[arr, red] (4.0,0) -- ++(0,-0.5) node[below, font=\scriptsize, red]{possible leak};
+\end{tikzpicture}
+\caption{Sensor placement on the monitored pipe section.}
+\label{fig:pipe}
+\end{figure}
+
+\subsection{Time-Division Schedule}
+Node~1 runs a repeating frame of length $T_f$. During the sensing slot (about $0.9\,T_f$) it samples and buffers records; during the transmission slot ($0.1\,T_f$) it sends the buffered table to Node~2 (Fig.~\ref{fig:tdm}). Flow pulses are counted by interrupts, so counting continues while the radio is active and no pulses are lost during the transmission slot. As an example, with $T_f = 10$\,s and one record per second, nine records of about 12 bytes (sequence number, $Q_{\mathrm{in}}$, $Q_{\mathrm{out}}$, $T$, quality value, all as scaled 16-bit integers) fit in one ESP-NOW frame, whose payload limit is 250 bytes in the original protocol version \cite{b14}. Sequence numbers let Node~2 detect lost batches; the node has no real-time clock, so timestamps are reconstructed at the gateway from sequence numbers and the frame period. Using ESP-NOW rather than Wi-Fi association on Node~1 also avoids connection set-up inside the short slot. If both nodes later share the radio with Wi-Fi, they must use the same channel.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=0.15cm]
+\foreach \k in {0,1,2} {
+  \fill[green!25] ({\k*18},0) rectangle ({\k*18+16.2},0.6);
+  \fill[orange!40] ({\k*18+16.2},0) rectangle ({\k*18+18},0.6);
+  \draw ({\k*18},0) rectangle ({\k*18+18},0.6);
+}
+\node[font=\tiny] at (8.1,0.3) {Sense and buffer};
+\node[font=\tiny] at (26.1,0.3) {Sense and buffer};
+\node[font=\tiny, orange!60!black] at (17.1,-0.45) {TX};
+\node[font=\tiny, orange!60!black] at (35.1,-0.45) {TX};
+\draw[<->] (0,1.0) -- (18,1.0) node[midway, above, font=\tiny]{$T_f$};
+\draw[arr] (-1,-0.9) -- (54,-0.9) node[right, font=\tiny]{time};
+\end{tikzpicture}
+\caption{Time-division frame on Node~1: roughly 90\% sensing, 10\% transmission.}
+\label{fig:tdm}
+\end{figure}
+
+\subsection{Gateway and Preprocessing}
+Node~2 checks sequence continuity, discards frames with invalid ranges, and forwards the table over Wi-Fi to the inference service. There, records are median-filtered to suppress pulse jitter, resampled onto a uniform grid, and summarised over a sliding window into features: $Q_{\mathrm{in}}$, $Q_{\mathrm{out}}$, $\Delta Q$, $\delta$, window mean and standard deviation of $\delta$, temperature $T$, and the quality reading(s). Quality readings that depend on temperature (for example conductivity-based TDS) are temperature-compensated before use.
+
+\section{Model and Alert Logic}
+\subsection{Learning Formulation}
+The status is predicted as three binary outputs (leak, high temperature, poor quality) because conditions can occur together. Candidate models are a decision tree, random forest, gradient boosting, support vector machine and a small multilayer perceptron; the model with the best validation performance under the metrics in Section~\ref{sec:eval} is kept. Training and evaluation data are split \emph{by recording session}, not by random row, so adjacent overlapping windows never appear on both sides of the split.
+
+\subsection{Rule Layer and Alerts}
+A deterministic rule layer runs alongside the model and acts as a safety baseline, since each alert condition has a physically interpretable threshold. The alert text (Fig.~\ref{fig:alert}) follows the three cases defined for the system:
+\begin{itemize}
+\item \textbf{Leakage:} when $\delta > \tau_L$ (persisting for $N$ windows): ``The flow rate difference is higher than expected, so water is being lost. Check the pipe for leakage.''
+\item \textbf{Temperature:} when $T > T_{\max}$: ``The temperature is too high for direct use. Take the water out, store it, and use it after it cools.''
+\item \textbf{Quality:} when the quality indicator is bad: ``The water is not good to use. Clean the water container or replace the water.''
+\end{itemize}
+Hysteresis (separate raise and clear thresholds) prevents alerts from flickering around a threshold.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[node distance=5mm]
+\node[blk] (in) {Model output + rule checks};
+\node[dec, below=4mm of in] (d1) {$\delta>\tau_L$\\for $N$ windows?};
+\node[dec, below=5mm of d1] (d2) {$T>T_{\max}$?};
+\node[dec, below=5mm of d2] (d3) {Quality bad?};
+\node[blk, below=5mm of d3, fill=green!12] (ok) {Status: water OK};
+\node[alrt, right=10mm of d1, text width=30mm] (a1) {Alert: check pipe for leakage};
+\node[alrt, right=10mm of d2, text width=30mm] (a2) {Alert: too hot, store and cool};
+\node[alrt, right=10mm of d3, text width=30mm] (a3) {Alert: clean container or replace water};
+\draw[arr] (in) -- (d1);
+\draw[arr] (d1) -- node[lbl, left]{no} (d2);
+\draw[arr] (d2) -- node[lbl, left]{no} (d3);
+\draw[arr] (d3) -- node[lbl, left]{no} (ok);
+\draw[arr] (d1) -- node[lbl, above]{yes} (a1);
+\draw[arr] (d2) -- node[lbl, above]{yes} (a2);
+\draw[arr] (d3) -- node[lbl, above]{yes} (a3);
+\end{tikzpicture}
+\caption{Alert decision flow. The checks are independent, so several alerts can be active together.}
+\label{fig:alert}
+\end{figure}
+
+\section{Dashboard}
+The dashboard shows live $Q_{\mathrm{in}}$, $Q_{\mathrm{out}}$, $\Delta Q$, temperature and the quality indicator, a single ``usable / not usable'' status, and an alert panel carrying the messages above. A history view shows the past hours so users can see whether an alert is new or persistent.
+
+\section{Experimental Setup and Evaluation Protocol}\label{sec:eval}
+\subsection{Testbed and Data Collection}
+The testbed consists of a pipe section with the inlet and outlet flow sensors, a temperature sensor and a water-quality sensor connected to Node~1. Labelled data are produced by controlled scenarios: normal flow at several rates, leaks induced through a bypass valve at several opening sizes, water heated above the usage limit, and water degraded in a controlled way for the quality channel. Each recording session is labelled from ground truth (valve state, reference thermometer, reference quality meter). Existing public water-quality datasets use different features than a low-cost sensor kit provides, so we treat them as supplementary rather than as the main data. \tbd{Describe sensor models, pipe diameter, flow range, number of sessions and samples collected.}
+
+\subsection{Metrics}
+Classification: accuracy, precision, recall and F1 per output, plus the confusion matrix. Detection: time from fault onset to alert, and false-alarm rate during fault-free runs. Communication: packet delivery ratio from Node~1 to Node~2, and end-to-end delay from sensing to dashboard. Held-out sessions are used for testing; the live Node~1 to Node~2 stream is then used for deployment evaluation.
+
+\section{Results}\label{sec:results}
+\begin{table}[t]
+\caption{Model comparison on held-out sessions}
+\label{tab:models}
+\centering
+\begin{tabular}{lcccc}
+\toprule
+Model & Acc. & Prec. & Rec. & F1 \\
+\midrule
+Decision tree & \tbd{--} & \tbd{--} & \tbd{--} & \tbd{--} \\
+Random forest & \tbd{--} & \tbd{--} & \tbd{--} & \tbd{--} \\
+Gradient boosting & \tbd{--} & \tbd{--} & \tbd{--} & \tbd{--} \\
+SVM & \tbd{--} & \tbd{--} & \tbd{--} & \tbd{--} \\
+MLP & \tbd{--} & \tbd{--} & \tbd{--} & \tbd{--} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\tbd{Insert measured results: Table~\ref{tab:models}, confusion matrix, detection delay, false-alarm rate, packet delivery ratio and end-to-end latency. No numbers are reported here because they must come from your own experiments.}
+
+\section{Discussion and Limitations}
+The Hall-effect flow sensors in this class have a limited usable range and a tolerance of several percent, so $\delta$ is noisy at low flow; $Q_{\min}$, window averaging and baseline calibration of $\tau_L$ address this but cannot remove it. A flow-difference method detects that water is lost, not where; localisation needs additional sensors or pressure data. Because each alert has a physical threshold, a learned model mainly adds robustness to noise and the ability to fuse several signals; whether it beats the rule layer on your data is an empirical question that Table~\ref{tab:models} should answer. Finally, quality classification depends on sensor calibration and drift, and the system does not replace laboratory testing for drinking-water safety.
+
+\section{Conclusion}
+We presented a complete pipeline from dual-flow, temperature and quality sensing on a first ESP32, through a time-division 2.4~GHz link to a second ESP32, to model inference and a dashboard with three actionable alerts. Future work includes running a compact model on the gateway, adding pressure sensing for leak localisation, and long-term field trials.
+
+\section*{Acknowledgment}
+\tbd{Add supervisors, funding or lab acknowledgments here.}
+
+\begin{thebibliography}{00}
+\bibitem{b8} ``Leak detection systems and methods,'' U.S. Patent 12\,460\,985. \tbd{verify inventors, assignee, date}
+\bibitem{b9} \tbd{authors}, ``Pipeline leakage detection using YF-S201 flow sensor and ESP32,'' IJIRT, paper ID IJIRT198297. \tbd{verify full title, authors, year}
+\bibitem{b10} \tbd{authors}, ``IoT-based leak detection system using point pressure and mass balance,'' J. Eng. Sci. Technol., ICIST 2022 special issue. \tbd{verify authors, pages}
+\bibitem{b11} ``Smart water leak detection based on AIoT,'' Faculty of Computer Science, Universitas Brawijaya project page. \tbd{verify authors and date}
+\bibitem{b12} \tbd{authors}, ``Smart water quality monitoring system with on-device TinyML on ESP32,'' Sci. Rep., 2026, doi:10.1038/s41598-026-37287-3. \tbd{verify exact title and authors}
+\bibitem{b13} ``AquaLoop: IoT dashboard for rainwater and RO-reject recovery,'' GitHub repository, itzbyteglitch/AquaLoop. \tbd{verify access date}
+\bibitem{b14} Espressif Systems, ``ESP-NOW user guide,'' ESP-IDF documentation. \tbd{add version and access date}
+\end{thebibliography}
+
+\end{document}
