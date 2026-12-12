@@ -1,23 +1,24 @@
-HEAD
-
-# Smart Water Management System
+# Smart Water Monitoring System
 
 Prototype for monitoring inlet/outlet flow, temperature, and a TDS-based water-quality proxy. It includes an ESP32 sensor node and gateway, a Python/FastAPI inference backend, and a React dashboard.
 
 > **Safety:** This is a prototype, not a certified leak detector or drinking-water test. TDS measures dissolved solids; it does not detect pathogens, turbidity, or every chemical contaminant. An “OK” status is not proof that water is safe to drink.
 
+## Hardware Setup
+
+![Smart Water Monitoring Pipeline](assets/smart_water_pipeline.jpg)
+
+| # | Component | Role |
+|---|---|---|
+| 1 | **ESP32** | Controller (sampling, TDMA scheduling, and ESP-NOW transmission) |
+| 2 | **Flow Sensor – Outlet** | Flow rate measurement at pipeline output |
+| 3 | **Breadboard** | Prototyping power and signal connections |
+| 4 | **Jumper Wires** | Power & signal routing between ESP32 and sensors |
+| 5 | **Sensors (Inside Tube)** | Temperature sensor (DS18B20) & water quality sensor (TDS) |
+| 6 | **Flow Sensor – Inlet** | Flow rate measurement at pipeline input |
+
 ## Project status
 
-=======
-# Smart Water Management System
-
-Prototype for monitoring inlet/outlet flow, temperature, and a TDS-based water-quality proxy. It includes an ESP32 sensor node and gateway, a Python/FastAPI inference backend, and a React dashboard.
-
-> **Safety:** This is a prototype, not a certified leak detector or drinking-water test. TDS measures dissolved solids; it does not detect pathogens, turbidity, or every chemical contaminant. An “OK” status is not proof that water is safe to drink.
-
-## Project status
-
-39e17c5 (Update project documentation and ignore rules)
 | Component | Included | Status |
 |---|---:|---|
 | Python backend, inference, rules, API, and SQLite storage | Yes | Runs locally; can use the trained model or rules-only mode |
@@ -60,7 +61,7 @@ Default rules include a relative flow difference above 15% with inlet flow at le
 
 ## Run the application
 
-From the project root:
+From the project root (see also `README_RUN.md`):
 
 ```bash
 python run_app.py
@@ -96,12 +97,12 @@ python run_app.py --evaluate labelled.csv     # Evaluate a labelled CSV
 
 ### Run backend and dashboard separately
 
-Backend, from the project root:
+Backend, from the `smartwater_backend` directory:
 
 ```bash
 python -m venv .venv
 # Activate .venv for your shell
-python -m pip install -r smartwater_backend/requirements.txt
+python -m pip install -r requirements.txt
 python -m smartwater.cli serve --port 8000
 ```
 
@@ -173,9 +174,3 @@ Runtime logs, live CSVs, local databases, secrets, dependency folders, and build
 - The project has no pressure/valve-state input, so blockage is difficult to identify independently.
 - TDS does not measure turbidity, pathogens, or specific contaminants.
 - The prototype API has no authentication or production security controls.
-HEAD
-=======
-# Smart-Water-Quality-Monitoring-System
-b00b273ebdcf17db9e457003f368fa92138baa3d
-=======
-39e17c5 (Update project documentation and ignore rules)
