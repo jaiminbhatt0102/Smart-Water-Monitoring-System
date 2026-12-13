@@ -175,6 +175,24 @@ Open `http://localhost:5173`. In dev mode, Vite proxies `/api` and `/health` to 
   - Saved model ([`best_model.json`](smartwater_backend/models/best_model.json)): `mlp` — `0.9224` validation / `0.9181` test `macro_f1`
   - 5-fold × 3-epoch cross-validation ([`crossval_best.json`](smartwater_backend/reports/crossval_best.json)): `random_forest` — `0.9393` pooled `macro_f1`
 
+```mermaid
+flowchart LR
+    F["11 Features<br/>(30-sample buffer)"] --> ML["ML Model"]
+    F --> R["Threshold Rules"]
+
+    ML --> F1["leakage, blockage<br/>(model)"]
+    ML --> F2["high_temp, bad_quality<br/>(model OR rule)"]
+    R --> F2
+    R -. "no model<br/>fallback" .-> F1
+
+    F1 --> DB["Alert Debounce<br/>3 consecutive + : Raise<br/>5 consecutive - : Clear"]
+    F2 --> DB
+
+    DB -->|"None active"| OK["OK"]
+    DB -->|"leakage / blockage"| ATT["ATTENTION"]
+    DB -->|"high_temp / bad_quality"| NU["NOT_USABLE"]
+```
+
 ```bash
 cd smartwater_backend
 python -m pip install -r requirements.txt
