@@ -1,112 +1,168 @@
 # Smart Water Monitoring System
 
-Prototype for monitoring inlet/outlet flow, temperature, and a TDS-based water-quality proxy. It includes an ESP32 sensor node and gateway, a Python/FastAPI inference backend, and a React dashboard.
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](smartwater_backend/requirements.txt)
+[![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688?logo=fastapi&logoColor=white)](smartwater_backend/README.md)
+[![React 18 + Vite](https://img.shields.io/badge/React_18-Vite_Dashboard-61DAFB?logo=react&logoColor=black)](smartwater_frontend/README.md)
+[![ESP32 + ESP-NOW](https://img.shields.io/badge/ESP32-ESP--NOW_TDMA-E7352C?logo=espressif&logoColor=white)](smartwater_firmware/README.md)
+[![Status: Prototype](https://img.shields.io/badge/Status-Research_Prototype-orange)](#project-status)
 
-> **Safety:** This is a prototype, not a certified leak detector or drinking-water test. TDS measures dissolved solids; it does not detect pathogens, turbidity, or every chemical contaminant. An “OK” status is not proof that water is safe to drink.
+An end-to-end IoT and machine-learning prototype for monitoring pipeline **inlet/outlet flow**, **water temperature**, and a **TDS-based water-quality proxy**. It combines a dual-node ESP32 sensor/gateway link over ESP-NOW, a Python/FastAPI inference backend with rule-based safety fusion and SQLite persistence, and a real-time React dashboard.
+
+> [!WARNING]
+> **Safety Disclaimer:** This repository is a **research/engineering prototype**, not a certified leak detector or drinking-water safety test. TDS only estimates total dissolved solids; it does **not** detect pathogens, turbidity, heavy metals, or chemical contaminants. An **OK** status on the dashboard is not proof that water is safe to drink.
+
+---
+
+## Table of Contents
+
+- [Hardware Setup](#hardware-setup)
+- [System Architecture](#system-architecture)
+- [Project Status](#project-status)
+- [Quick Start](#quick-start)
+- [Dashboard Features](#dashboard-features)
+- [ML Pipeline, Rules & Evaluation](#ml-pipeline-rules--evaluation)
+- [Firmware & Live Hardware Setup](#firmware--live-hardware-setup)
+- [API Overview](#api-overview)
+- [Repository Structure](#repository-structure)
+- [Known Limitations](#known-limitations)
+- [Contributors & Contributing](#contributors--contributing)
+
+---
 
 ## Hardware Setup
 
 ![Smart Water Monitoring Pipeline](assets/smart_water_pipeline.jpg)
 
-| # | Component | Role |
+### Pipeline Components & Pin Mapping
+
+| # | Component | Role in Pipeline | ESP32 Node 1 Pin / Interface |
+|---:|---|---|---|
+| **1** | **ESP32** | Controller: 1 Hz sensor sampling, 10 s TDMA scheduling, and ESP-NOW TX | Node 1 (`ESP32 DevKit V1`) |
+| **2** | **Flow Sensor – Outlet** | Downstream flow-rate measurement (`YF-S201`-style Hall-effect, L/min) | `GPIO 4` (`INPUT_PULLUP`, `FALLING` ISR) |
+| **3** | **Breadboard** | Prototyping power distribution and sensor signal connections | — |
+| **4** | **Jumper Wires** | Power & signal routing between ESP32 and pipeline sensors | — |
+| **5** | **Sensors (Inside Tube)** | Temperature (`DS18B20`, °C) & Water Quality (`TDS` probe, ppm) | Temp: `GPIO 5` (1-Wire + 4.7 kΩ pull-up) · TDS: `GPIO 21` (see caution) |
+| **6** | **Flow Sensor – Inlet** | Upstream flow-rate measurement (`YF-S201`-style Hall-effect, L/min) | `GPIO 2` (`INPUT_PULLUP`, `FALLING` ISR) |
+
+> [!CAUTION]
+> **Hardware Pin & Voltage Warnings:**
+> 1. **GPIO 21 on Classic ESP32:** The sketches preserve TDS on `GPIO 21`, which is **not an ADC input** on the classic ESP32 DevKit V1 / ESP-WROOM-32 (default I2C SDA). Do not rely on TDS readings from that board unless you verify ADC support on your exact ESP32 variant or intentionally rewire TDS to a valid ADC pin (such as `GPIO 32–36` or `39`) with explicit project approval.
+> 2. **5 V Signal Protection:** `YF-S201` sensors commonly run at 5 V. Protect ESP32 `3.3 V` GPIO inputs with appropriate level shifting or voltage dividers.
+
+### Sensor Defaults & Thresholds
+
+All thresholds live in [`smartwater_backend/configs/default.yaml`](smartwater_backend/configs/default.yaml) and require calibration on your physical plumbing:
+
+| Measurement | Default Interpretation | Default Rule / Operating Caution |
 |---|---|---|
-| 1 | **ESP32** | Controller (sampling, TDMA scheduling, and ESP-NOW transmission) |
-| 2 | **Flow Sensor – Outlet** | Flow rate measurement at pipeline output |
-| 3 | **Breadboard** | Prototyping power and signal connections |
-| 4 | **Jumper Wires** | Power & signal routing between ESP32 and sensors |
-| 5 | **Sensors (Inside Tube)** | Temperature sensor (DS18B20) & water quality sensor (TDS) |
-| 6 | **Flow Sensor – Inlet** | Flow rate measurement at pipeline input |
+| **Inlet & Outlet Flow** | `YF-S201`-style sensors (L/min, nominal `450 pulses/L`) | **Leakage:** relative diff `(Q_in - Q_out) / Q_in > 15%` when `Q_in >= 3.0 L/min`. **Blockage:** both flows between `1.0` and `2.8 L/min`. Calibrate both sensors so manufacturing tolerances do not mimic a leak. |
+| **Temperature** | `DS18B20`-style sensor (°C) | **High temp:** `> 45.0 °C` (project setting, not a universal safety threshold). |
+| **Water Quality** | `TDS`-style sensor (ppm) | **Bad quality:** `> 500.0 ppm` (`> 900.0 ppm` flagged worse) when probe temp `<= 55.0 °C`. TDS is only a dissolved-solids proxy. |
 
-## Project status
+---
 
-| Component | Included | Status |
-|---|---:|---|
-| Python backend, inference, rules, API, and SQLite storage | Yes | Runs locally; can use the trained model or rules-only mode |
-| React + Vite dashboard | Yes | Dashboard and demo controls are implemented |
-| ESP32 node 1 and node 2 sketches | Yes | Prototype code and automated protocol checks are present; complete the physical checks in `smartwater_firmware/HARDWARE_VALIDATION.md` |
-| Training dataset and saved model | Yes | Synthetic/generated data only; results are not field validation |
-| Real-world performance validation | No | Requires calibrated sensors and labelled recordings from the physical rig |
+## System Architecture
 
-## Architecture
+```mermaid
+flowchart LR
+    subgraph N1["Node 1 — Sensor Node (ESP32)"]
+        S["Inlet Flow (GPIO 2)<br/>Outlet Flow (GPIO 4)<br/>DS18B20 Temp (GPIO 5)<br/>TDS Probe (GPIO 21)"] --> TDMA["10s TDMA Superframe<br/>0–9s: 9 samples @ 1 Hz<br/>9–10s: ESP-NOW TX"]
+    end
 
-```text
-Sensors -> Node 1 (sample and buffer) --ESP-NOW--> Node 2 (Wi-Fi gateway)
-        -> FastAPI ingestion -> preprocessing -> model + rules -> alerts/SQLite
-        -> React dashboard
+    subgraph N2["Node 2 — Gateway (ESP32)"]
+        RX["ESP-NOW Receiver<br/>CRC16-CCITT Check"] --> Q["FreeRTOS Queue<br/>JSON Serializer + Retry"]
+    end
+
+    subgraph BE["FastAPI Backend (Port 8000)"]
+        ING["POST /api/v1/ingest/raw"] --> ML["Preprocessing + 11 Features<br/>ML Model + Rule Fusion<br/>Alert Debounce (3 / 5)"]
+        ML --> DB["SQLite + Live CSV"]
+    end
+
+    subgraph FE["React Dashboard (Port 5173)"]
+        UI["Live Pipe Schematic<br/>Charts, Verdict & Alerts"]
+    end
+
+    TDMA -->|"2.4 GHz ESP-NOW<br/>170-byte frame"| RX
+    Q -->|"Wi-Fi HTTP POST<br/>JSON batch"| ING
+    DB -->|"Polling (2s)"| UI
 ```
 
-Node 1 samples once per second and batches nine records in a 10-second frame. Node 2 validates the firmware frame, converts it to JSON, and posts it to the backend. The backend also supports JSON batches, a separate compact binary format, and supported raw JSON/text/CSV payloads.
+1. **Node 1 (Sensor):** Samples all four channels once per second for 9 seconds (`0–9 s`), buffers 9 records, and transmits a single **170-byte** CRC16-CCITT-protected frame in the reserved `9–10 s` slot over 2.4 GHz ESP-NOW.
+2. **Node 2 (Gateway):** Validates magic bytes (`0x5357`), version, record count, and CRC16-CCITT, queues the batch in FreeRTOS, converts it to JSON, and posts it to `POST /api/v1/ingest/raw?device_id=esp1`.
+3. **Backend & Storage:** Normalizes payloads, computes rolling and percentage-difference features, runs multi-label ML + per-label rule fusion, applies hysteresis (`3` positive samples to raise, `5` negative samples to clear), and persists readings to SQLite (`smartwater_backend/data/smartwater.db`) and live CSVs (`smartwater_backend/data/live/<device>.csv`).
 
-**The two binary formats are different:** firmware uses a 170-byte ESP-NOW frame defined in `smartwater_firmware/common/protocol_espnow.h`; the backend's `/api/v1/ingest/binary` endpoint expects the 92-byte format in `smartwater_backend/smartwater/protocol.py`. The included Node 2 firmware bridges these formats by posting JSON to `/api/v1/ingest/raw`.
+> [!NOTE]
+> **Two Distinct Binary Formats:** The ESP-NOW firmware frame (`170 bytes`, defined in [`smartwater_firmware/common/protocol_espnow.h`](smartwater_firmware/common/protocol_espnow.h)) is **different** from the backend's compact binary endpoint `/api/v1/ingest/binary` (`92 bytes`, defined in [`smartwater_backend/smartwater/protocol.py`](smartwater_backend/smartwater/protocol.py)). Node 2 bridges them by converting firmware frames to JSON for `/api/v1/ingest/raw`.
 
-## Sensor assumptions and cautions
+---
 
-Software defaults are in `smartwater_backend/configs/default.yaml`.
+## Project Status
 
-| Measurement | Default interpretation | Caution |
+| Component | Included | Current Status |
 |---|---|---|
-| Two flow sensors | YF-S201-style sensors, L/min | Calibrate both sensors; their tolerances can resemble a flow imbalance |
-| Temperature | DS18B20-style sensor, °C | The 45 °C alert is a project setting, not a universal safety threshold |
-| Water quality | TDS-style sensor, ppm | TDS is only a dissolved-solids proxy; the configured probe operating limit is 55 °C |
+| **Python Backend, ML Inference, Rules, API & SQLite** | Yes | Runs locally; supports trained ML + rule fusion or rules-only fallback |
+| **React + Vite Dashboard** | Yes | Live pipe schematic, charts, alert log, model scores & demo bar implemented |
+| **ESP32 Node 1 & Node 2 Firmware** | Yes | Prototype sketches and automated protocol checks (`pytest`) present; physical checks tracked in [`HARDWARE_VALIDATION.md`](smartwater_firmware/HARDWARE_VALIDATION.md) |
+| **Dataset & Trained Model** | Yes | Trained on synthetic [`water_dataset_v3.csv`](smartwater_backend/data/water_dataset_v3.csv) only; not field validation |
+| **Real-World Calibration & Validation** | No | Requires calibrated physical sensors and labelled runs recorded from the rig |
 
-Default rules include a relative flow difference above 15% with inlet flow at least 3 L/min for possible leakage, both flows between 1.0 and 2.8 L/min for possible blockage, temperature above 45 °C, and TDS above 500 ppm when the measurement is valid. Alerts raise after three consecutive positive samples and clear after five negative samples. These settings require calibration for the actual plumbing and sensors.
+---
 
-**Hardware warning:** The sketches preserve TDS on GPIO 21, but GPIO 21 is not an ADC input on the classic ESP32 DevKit V1 / ESP-WROOM-32. Do not rely on that board's TDS reading. Verify ADC capability for the exact board or approve and make a wiring/pin change before using TDS measurements. Also protect ESP32 inputs from 5 V sensor outputs.
+## Quick Start
 
-## Requirements
+### Prerequisites
 
-- Python 3.10 or later
-- Node.js and npm (Node.js 18 or later recommended)
-- For firmware: Arduino IDE/CLI, an ESP32 board package, and the OneWire and DallasTemperature libraries
+- **Python** `3.10+`
+- **Node.js** `18+` and `npm`
+- **For ESP32 firmware:** Arduino IDE (v2.x recommended) or `arduino-cli`, `esp32` by Espressif Systems board package, and the `OneWire` + `DallasTemperature` libraries
 
-## Run the application
+### One-Command Launch (Recommended)
 
-From the project root (see also `README_RUN.md`):
+From the repository root (see also [`README_RUN.md`](README_RUN.md)):
 
 ```bash
+# First-time setup: install Python & frontend dependencies, then start demo mode
+python run_app.py --install
+
+# Subsequent runs (starts backend on :8000, dashboard on :5173, simulated leak demo)
 python run_app.py
 ```
 
-This starts the backend and dashboard, starts the default simulated leakage scenario, and opens the dashboard. Stop with **Ctrl+C**. Logs are written to `logs/`.
+Stop all services cleanly with **Ctrl+C**. Runtime logs are saved to `logs/`.
 
-To install the Python and frontend dependencies and then launch:
+### Common Launcher Options
 
-```bash
-python run_app.py --install
-```
+| Command | Purpose |
+|---|---|
+| `python run_app.py --scenario <name>` | Run demo scenario: `normal`, `leakage` (default), `blockage`, `high_temp`, `bad_quality`, or `combo` |
+| `python run_app.py --esp` | Wait for real ESP32 Node 2 batches and print the `BACKEND_HOST` LAN IP |
+| `python run_app.py --esp --record run1.csv --truth leakage` | Record live ESP32 readings with ground-truth label(s) for offline evaluation |
+| `python run_app.py --evaluate labelled.csv` | Evaluate the saved model and rules on a labelled CSV without starting servers |
+| `python run_app.py --convert capture.txt` | Convert a captured Node 2 text/JSON/key-value log into standard backend CSV |
+| `python run_app.py --train` | Retrain the ML model before launching servers |
+| `python run_app.py --no-gui` | Start backend + terminal monitor only (skip React dashboard) |
+| `python run_app.py --no-browser` | Start backend + dashboard without auto-opening a browser tab |
+| `python run_app.py --lan` | Expose the Vite dev server on your LAN for phones/other PCs |
 
-Common launcher options:
+> [!IMPORTANT]
+> `--esp` does **not** flash or modify ESP32 firmware. The FastAPI server has no built-in authentication—keep it on a trusted local network and do not expose it directly to the public internet.
 
-```bash
-python run_app.py --scenario normal
-python run_app.py --scenario blockage
-python run_app.py --scenario high_temp
-python run_app.py --scenario bad_quality
-python run_app.py --scenario combo
-python run_app.py --esp                       # Wait for real gateway readings
-python run_app.py --esp --record run.csv      # Record live readings
-python run_app.py --no-gui                    # Backend and terminal monitor only
-python run_app.py --no-browser                # Do not open a browser automatically
-python run_app.py --lan                       # Also expose the dashboard on the LAN
-python run_app.py --train                     # Retrain before starting
-python run_app.py --convert capture.txt       # Convert a captured gateway file
-python run_app.py --evaluate labelled.csv     # Evaluate a labelled CSV
-```
+### Run Backend & Dashboard Separately
 
-`--esp` does not flash or configure firmware. The API has no built-in authentication; keep it on a trusted network and do not expose it directly to the public internet.
+<details>
+<summary>Manual two-terminal setup (Backend + Vite Frontend)</summary>
 
-### Run backend and dashboard separately
-
-Backend, from the `smartwater_backend` directory:
+**Terminal 1 — Backend (`smartwater_backend/`):**
 
 ```bash
+cd smartwater_backend
 python -m venv .venv
-# Activate .venv for your shell
+# Activate .venv (Windows PowerShell: .venv\Scripts\Activate.ps1 | Linux/macOS: source .venv/bin/activate)
 python -m pip install -r requirements.txt
 python -m smartwater.cli serve --port 8000
 ```
 
-In another terminal:
+**Terminal 2 — Dashboard (`smartwater_frontend/`):**
 
 ```bash
 cd smartwater_frontend
@@ -114,13 +170,35 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. In development, Vite proxies `/api` and `/health` to `http://127.0.0.1:8000` by default. See `smartwater_frontend/README.md` and `smartwater_frontend/.env.example` to configure another backend origin or a hosted dashboard.
+Open `http://localhost:5173`. Vite proxies `/api` and `/health` to `http://127.0.0.1:8000` by default; see [`smartwater_frontend/README.md`](smartwater_frontend/README.md) and [`smartwater_frontend/.env.example`](smartwater_frontend/.env.example) for custom backend origins.
 
-## Train, audit, and test
+</details>
 
-Run these commands from `smartwater_backend`:
+---
+
+## Dashboard Features
+
+The React + Vite dashboard (`smartwater_frontend/`) polls the backend every 2 seconds and adapts to system light/dark mode:
+
+- **Plain-Language Verdict:** Summarizes system state as *"Water is fine to use"*, *"Usable, but check the pipe"*, or *"Don't use this water yet"* with the active cause.
+- **Interactive Pipe Schematic:** Animates flow velocity, highlights high-temperature/poor-quality states visually, and shows leakage drips along the pipe.
+- **Time-Series Charts:** Live Recharts plots for Inlet vs. Outlet flow, Temperature (45 °C threshold line), and TDS (500 ppm threshold line) with sensor-glitch filtering.
+- **Alerts & Hysteresis Log:** Displays currently active alerts alongside raise/clear event history.
+- **Model Confidence & Demo Bar:** Shows per-label model probabilities and lets you stream any of the 6 demo scenarios directly from the UI.
+
+---
+
+## ML Pipeline, Rules & Evaluation
+
+- **Target Labels:** `leakage`, `blockage`, `high_temp`, `bad_quality`
+- **Engineered Features (11):** `flowsens_1`, `flowsens_2`, `Diff_flowsens`, `Temp`, `Water_Qua`, `Diff_pct`, `Diff_roll_mean`, `Diff_roll_std`, `flow1_roll_mean`, `flow1_roll_std`, `tds_valid`
+- **Hybrid Fusion Policy (`configs/default.yaml`):** `leakage` and `blockage` use `model`; `high_temp` and `bad_quality` use `or` (`model OR rule`). Missing model files gracefully fall back to rules-only mode.
+- **Alert Debouncing:** Raises after **3** consecutive positive samples; clears after **5** consecutive negative samples.
+
+Run dataset auditing, training, cross-validation, simulation, and tests from `smartwater_backend/`:
 
 ```bash
+cd smartwater_backend
 python -m pip install -r requirements.txt
 python -m smartwater.cli audit
 python -m smartwater.cli train
@@ -129,48 +207,106 @@ python -m smartwater.cli simulate
 python -m pytest -q
 ```
 
-The default dataset is `data/water_dataset_v3.csv`. Training and evaluation results from this generated dataset do not establish physical-world performance. Preserve session boundaries when splitting real data, and evaluate on independent labelled hardware runs before making deployment claims.
+### Bundled Synthetic Model Summary
 
-## Firmware setup
+Candidate models (`decision_tree`, `random_forest`, `gradient_boosting`, `svm`, `mlp`) are evaluated on [`data/water_dataset_v3.csv`](smartwater_backend/data/water_dataset_v3.csv):
 
-1. Read `smartwater_firmware/README.md` and `smartwater_firmware/HARDWARE_VALIDATION.md` before wiring or flashing.
-2. Set the local Wi-Fi credentials and backend LAN address in `smartwater_firmware/node2_gateway/config.h`. Keep real credentials out of commits.
-3. Configure the 2.4 GHz Wi-Fi channel and set the matching `ESPNOW_CHANNEL` in `smartwater_firmware/node1_sensor/config.h`.
-4. Run `python run_app.py --esp`; configure Node 2 with the reachable computer IP printed by the launcher.
-5. Flash both boards and validate readings, packet delivery, and backend ingestion using the hardware checklist.
+- **Saved Production Artifact ([`models/best_model.json`](smartwater_backend/models/best_model.json)):** `mlp` selected on validation `macro_f1` (`0.9224` validation / `0.9181` test across 15,774 test samples).
+- **Session-Grouped Cross-Validation ([`reports/crossval_best.json`](smartwater_backend/reports/crossval_best.json)):** `random_forest` achieved `0.9393` pooled out-of-fold `macro_f1` across 5 folds × 3 epochs (314,241 samples).
 
-Node 2 retries its current pending batch after an HTTP failure, but the firmware queue is bounded and volatile. Radio/queue loss and power loss can discard readings; delivery is not durable or guaranteed.
+> These scores reflect **generated synthetic data only** and do not establish real-world accuracy. Preserve session boundaries and run `python run_app.py --evaluate <labelled.csv>` on independent physical recordings before making deployment claims.
 
-## API overview
+---
 
-| Method | Path | Purpose |
+## Firmware & Live Hardware Setup
+
+1. Read [`smartwater_firmware/README.md`](smartwater_firmware/README.md) and [`smartwater_firmware/HARDWARE_VALIDATION.md`](smartwater_firmware/HARDWARE_VALIDATION.md) before wiring or flashing.
+2. Start the backend in ESP mode to discover your host LAN IP:
+   ```bash
+   python run_app.py --esp
+   ```
+   *(On Windows, ensure TCP port `8000` is allowed through the firewall so Node 2 can reach the API.)*
+3. Configure [`smartwater_firmware/node2_gateway/config.h`](smartwater_firmware/node2_gateway/config.h) with your 2.4 GHz Wi-Fi credentials and `BACKEND_HOST` IP *(do not commit real Wi-Fi passwords)*. Flash **Node 2**, open the Serial Monitor (`115200` baud), and note the Wi-Fi AP primary channel printed by Node 2.
+4. Set the matching `ESPNOW_CHANNEL` in [`smartwater_firmware/node1_sensor/config.h`](smartwater_firmware/node1_sensor/config.h) (use a fixed 2.4 GHz router channel such as 1, 6, or 11) and flash **Node 1**.
+5. Verify batches appear in the terminal and at `http://localhost:5173` within ~10 seconds.
+
+> Note: Node 2 retries its pending batch after an HTTP failure, but the FreeRTOS queue and retry buffer are bounded and volatile—radio interference or power loss can drop buffered frames.
+
+---
+
+## API Overview
+
+| Method | Endpoint | Purpose |
 |---|---|---|
-| `GET` | `/health` | Backend/model liveness |
-| `POST` | `/api/v1/ingest` | Structured JSON batch |
-| `POST` | `/api/v1/ingest/raw?device_id=<id>` | Raw JSON, CSV/text, key-value, or supported binary payload |
+| `GET` | `/health` | Backend and model liveness check |
+| `POST` | `/api/v1/ingest` | Structured JSON batch ingestion |
+| `POST` | `/api/v1/ingest/raw?device_id=<id>` | Raw JSON, CSV/text, `key=value`, or supported binary payload |
 | `POST` | `/api/v1/ingest/binary?device_id=<id>` | Backend-specific 92-byte binary batch |
-| `GET` | `/api/v1/devices` | Devices seen by the backend |
-| `GET` | `/api/v1/status/{device_id}` | Latest reading, status, and alerts |
+| `GET` | `/api/v1/devices` | List devices seen by the backend |
+| `GET` | `/api/v1/status/{device_id}` | Latest reading, status verdict, and active alerts |
 | `GET` | `/api/v1/history/{device_id}` | Reading and inference history |
-| `GET` | `/api/v1/alerts/{device_id}` | Active alerts and alert events |
-| `GET` | `/api/v1/model` | Model metadata and thresholds |
-| `POST` | `/api/v1/demo/start`, `/api/v1/demo/stop` | Start or stop simulated readings |
+| `GET` | `/api/v1/alerts/{device_id}` | Active alerts and raise/clear event history |
+| `GET` | `/api/v1/model` | Model metadata and active thresholds |
+| `GET` | `/api/v1/demo/status` | Demo simulator status and available scenarios |
+| `POST` | `/api/v1/demo/start`, `/api/v1/demo/stop` | Start or stop simulated sensor streams |
 
-## Data and generated files
+---
 
-- Synthetic dataset: `smartwater_backend/data/water_dataset_v3.csv`
-- Model and metadata: `smartwater_backend/models/`
-- Runtime SQLite database and live CSV files: `smartwater_backend/data/`
-- Training/evaluation reports and paper materials: `smartwater_backend/reports/` and `smartwater_backend/docs/paper/`
-- Launcher logs and service state: `logs/`
+## Repository Structure
 
-Runtime logs, live CSVs, local databases, secrets, dependency folders, and build outputs are excluded by `.gitignore`; source code, the synthetic dataset, and project reports remain in the project.
+```text
+Smart-Water-Monitoring-System/
+├── assets/
+│   └── smart_water_pipeline.jpg          # Annotated hardware pipeline diagram photo
+├── smartwater_firmware/
+│   ├── common/protocol_espnow.h          # 170-byte ESP-NOW frame + CRC16-CCITT
+│   ├── node1_sensor/                     # Node 1 sensor sampling & 10s TDMA sketch
+│   ├── node2_gateway/                    # Node 2 ESP-NOW receiver & HTTP gateway
+│   ├── HARDWARE_VALIDATION.md            # Automated vs. physical board test checklist
+│   └── README.md                         # Detailed firmware, wiring & serial guide
+├── smartwater_backend/
+│   ├── configs/default.yaml              # Thresholds, fusion rules & training config
+│   ├── data/water_dataset_v3.csv         # Synthetic training/evaluation dataset
+│   ├── docs/paper/                       # IEEE paper LaTeX source & PDF
+│   ├── models/                           # Saved joblib model & JSON metrics
+│   ├── reports/                          # Evaluation plots, CSVs & cross-val summaries
+│   ├── smartwater/                       # FastAPI app, preprocessing, ML & alerts
+│   ├── tests/                            # Pytest suite (API, converter, protocol, rules)
+│   └── README.md                         # Backend CLI & configuration guide
+├── smartwater_frontend/
+│   ├── src/                              # React components, polling hook & styles
+│   └── README.md                         # Dashboard setup & troubleshooting
+├── Node1_Sensor_TDMA.ino                 # Standalone Node 1 Arduino sketch
+├── Node2_ESPNow_WiFi_Gateway.ino         # Standalone Node 2 Arduino sketch
+├── run_app.py                            # Unified launcher, live monitor & evaluator
+├── README_RUN.md                         # Quick command cheatsheet
+└── README.md                             # Project overview (this file)
+```
 
-## Known limitations
+---
 
-- Synthetic data cannot represent every sensor, installation, or water condition.
-- Sensor calibration, noise, drift, radio interference, and packet loss affect results.
-- Flow disagreement alone cannot reliably distinguish all leaks; low flow can resemble blockage or a deliberately restricted tap.
-- The project has no pressure/valve-state input, so blockage is difficult to identify independently.
-- TDS does not measure turbidity, pathogens, or specific contaminants.
-- The prototype API has no authentication or production security controls.
+## Known Limitations
+
+- **Synthetic Training Data:** Generated data cannot capture all real-world pipe dynamics, sensor tolerances, or water chemistries.
+- **Sensor Calibration & Drift:** Uncalibrated flow sensors, noise, drift, and RF packet loss affect inference accuracy.
+- **Ambiguity Without Pressure Sensing:** Flow mismatch alone cannot isolate every leak type, and without a pressure/valve-state input, pipe blockage is hard to distinguish from an intentionally restricted tap.
+- **Water Quality Scope:** TDS does not measure turbidity, biological pathogens, or specific toxic ions.
+- **No Production Auth:** The prototype HTTP API has no authentication or TLS termination.
+
+---
+
+## Contributors & Contributing
+
+- **Repository Owner:** [@jaiminbhatt0102](https://github.com/jaiminbhatt0102)
+- **Contributor:** [@hemang014](https://github.com/hemang014)
+
+Contributions are welcome! To propose improvements:
+
+1. Fork the repository and create a feature branch from `main`.
+2. Keep local Wi-Fi credentials, `.env` secrets, SQLite databases, and runtime logs out of commits (`.gitignore` excludes most generated artifacts).
+3. Run the backend test suite before opening a Pull Request:
+   ```bash
+   cd smartwater_backend
+   python -m pytest -q
+   ```
+4. Open a Pull Request against [`jaiminbhatt0102/Smart-Water-Monitoring-System`](https://github.com/jaiminbhatt0102/Smart-Water-Monitoring-System) describing your changes and hardware/software checks.
