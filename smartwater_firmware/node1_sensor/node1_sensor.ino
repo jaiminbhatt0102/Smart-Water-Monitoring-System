@@ -2,10 +2,10 @@
  * SMART WATER MANAGEMENT SYSTEM — NODE 1 (SENSOR NODE / TDMA TRANSMITTER)
  * Target Board: ESP32 DevKit V1 (ESP-WROOM-32) / compatible ESP32
  *
- * Hardware Pin Mapping (Preserved exactly from supplied SENSORS.ino):
+ * Hardware Pin Mapping:
  *   Flow Sensor 1 (Inlet)  : GPIO 2  (Hardware Interrupt)
  *   Flow Sensor 2 (Outlet) : GPIO 4  (Hardware Interrupt)
- *   Analog TDS Sensor      : GPIO 21 (Preserved; see GPIO21 ADC warning below)
+ *   Analog TDS Sensor      : GPIO 34 (ADC1_CH6, input-only, 3.3V max)
  *   DS18B20 Temperature    : GPIO 5  (1-Wire Bus)
  *
  * Radio & TDMA Architecture:
@@ -19,10 +19,9 @@
  *   ESP-NOW shares the 2.4 GHz radio. ESPNOW_CHANNEL in config.h MUST equal
  *   the fixed channel configured on the router and reported by Node 2.
  *
- * IMPORTANT HARDWARE CAVEAT:
- *   On classic ESP32 DevKit V1, GPIO 21 is NOT an ADC pin (it is default I2C SDA).
- *   analogRead(21) will not yield valid analog voltages on classic ESP32.
- *   This pinout is strictly preserved per specification without silent remapping.
+ * Hardware Notes:
+ *   GPIO 34 is an ADC1 input-only pin (safe alongside Wi-Fi / ESP-NOW).
+ *   Protect ESP32 inputs from >3.3V sensor outputs.
  */
 
 #include <Arduino.h>
@@ -255,16 +254,11 @@ void setup() {
     Serial.println("\n=======================================================");
     Serial.println("  SMART WATER SYSTEM: NODE 1 (SENSOR NODE / TDMA TX)  ");
     Serial.println("=======================================================");
-    Serial.println("Pin Assignments Preserved:");
-    Serial.println("  Inlet Flow  (FLOW1) : GPIO 2");
-    Serial.println("  Outlet Flow (FLOW2) : GPIO 4");
-    Serial.println("  Analog TDS  (TDS)   : GPIO 21");
-    Serial.println("  Temperature (TEMP)  : GPIO 5");
-    Serial.println("-------------------------------------------------------");
-    Serial.println("HARDWARE LIMITATION NOTICE:");
-    Serial.println("  On ESP32 DevKit V1 (ESP-WROOM-32), GPIO 21 is NOT ADC capable.");
-    Serial.println("  analogRead(21) will not yield genuine analog voltages.");
-    Serial.println("  GPIO 21 is preserved per hardware specification.");
+    Serial.println("Pin Assignments:");
+    Serial.printf("  Inlet Flow  (FLOW1) : GPIO %u\n", FLOW1_PIN);
+    Serial.printf("  Outlet Flow (FLOW2) : GPIO %u\n", FLOW2_PIN);
+    Serial.printf("  Analog TDS  (TDS)   : GPIO %u (ADC1)\n", TDS_PIN);
+    Serial.printf("  Temperature (TEMP)  : GPIO %u\n", TEMP_PIN);
     Serial.println("-------------------------------------------------------");
     Serial.printf("TDMA Timeline: 10s Superframe (9s sampling, 1s TX slot)\n");
     Serial.printf("Flow Calibration: %.1f pulses/L (7.5 Hz = 1 L/min)\n", PULSES_PER_LITRE);

@@ -11,7 +11,7 @@ flowchart TD
     subgraph NODE1["Node 1 - Physical Sensor Node - ESP32 DevKit V1"]
         S1["Inlet Flow - GPIO 2 - Interrupt"]
         S2["Outlet Flow - GPIO 4 - Interrupt"]
-        S3["TDS pin GPIO 21 - not ADC on classic ESP32"]
+        S3["TDS Probe - GPIO 34 - ADC1_CH6"]
         S4["DS18B20 - GPIO 5 - OneWire"]
         TDMA["10s TDMA Superframe<br/>0-9s: 9 Samples at 1 Hz<br/>9-10s: ESP-NOW TX Slot"]
         S1 --> TDMA
@@ -61,27 +61,20 @@ smartwater_firmware/
 
 ---
 
-## 1. Hardware Pin Configuration & Critical Limitations
+## 1. Hardware Pin Configuration & Electrical Notes
 
-### Exact Preserved Pinout (from supplied SENSORS.ino)
+### Node 1 Pinout (`smartwater_firmware/node1_sensor/config.h`)
 
 | Sensor Signal | ESP32 GPIO | Mode / Interface | Electrical Notes |
 |---|---|---|---|
-| **Flow Sensor 1 (Inlet)** | **GPIO 2** | Digital Input (`INPUT_PULLUP`) | Hardware interrupt on `FALLING` edge. Pulse counter via `IRAM_ATTR`. Protect from >3.3V! |
+| **Flow Sensor 1 (Inlet)** | **GPIO 2** | Digital Input (`INPUT_PULLUP`) | Hardware interrupt on `FALLING` edge. Pulse counter via `IRAM_ATTR`. Protect from >3.3V, and avoid holding HIGH during flashing. |
 | **Flow Sensor 2 (Outlet)**| **GPIO 4** | Digital Input (`INPUT_PULLUP`) | Hardware interrupt on `FALLING` edge. Pulse counter via `IRAM_ATTR`. Protect from >3.3V! |
-| **Analog TDS Sensor**     | **GPIO 21**| Reserved in this sketch | **Not an ADC input on the classic ESP32 DevKit V1; see the hardware limitation below.** |
+| **Analog TDS Sensor**     | **GPIO 34**| Analog Input (`ADC1_CH6`) | Input-only ADC1 pin (0–3.3 V max; no internal pull-up/pull-down). Works reliably alongside 2.4 GHz Wi-Fi / ESP-NOW. |
 | **DS18B20 Temperature**   | **GPIO 5** | 1-Wire Digital Bus | Requires external 4.7 kΩ pull-up resistor between GPIO 5 and 3.3V. |
 
-> [!WARNING]
-> ### PROMINENT HARDWARE WARNING: GPIO 21 ADC LIMITATION ON CLASSIC ESP32
-> On the classic **ESP32 DevKit V1 (ESP-WROOM-32)**, **GPIO 21 is NOT an ADC pin**; it is the default digital I2C SDA pin. Calling `analogRead(21)` on an ESP32 DevKit V1 does not route to an internal ADC channel and will not provide genuine analog voltage readings.
-> 
-> In accordance with project requirements:
-> 1. GPIO 21 is **strictly preserved** in the firmware source without silent remapping.
-> 2. The firmware does not fabricate artificial TDS numbers; it performs the actual read and logs the limitation.
-> 3. To obtain genuine analog TDS readings on real hardware, you must either:
->    - Verify that your board is an ESP32 chip variant with ADC mapped to GPIO 21 (e.g. ESP32-C3), **OR**
->    - Obtain authorization to rewire the analog TDS signal to a dedicated ADC pin (such as **GPIO 32, 33, 34, 35, 36/VP, or 39/VN**).
+> [!NOTE]
+> ### Why GPIO 34 is used for TDS
+> Earlier revisions preserved `GPIO 21` (I2C SDA, not ADC-capable on classic **ESP32 DevKit V1 / ESP-WROOM-32**). TDS has been moved to **`GPIO 34` (`ADC1_CH6`)** because ADC1 pins remain usable while ESP-NOW/Wi-Fi is active (unlike ADC2 pins) and `GPIO 34` is dedicated input-only with no boot-strapping conflicts. Keep analog voltage within `0–3.3 V`.
 
 ---
 
@@ -279,7 +272,11 @@ The evaluation report will be generated and saved to `smartwater_backend/reports
 ### Node 1 Expected Output:
 ```text
 === SMART WATER SYSTEM: NODE 1 (SENSOR NODE / TDMA TX) ===
-Pin Assignments Preserved: FLOW1=2 FLOW2=4 TDS=21 TEMP=5
+Pin Assignments:
+  Inlet Flow  (FLOW1) : GPIO 2
+  Outlet Flow (FLOW2) : GPIO 4
+  Analog TDS  (TDS)   : GPIO 34 (ADC1)
+  Temperature (TEMP)  : GPIO 5
 TDMA Timeline: 10s Superframe (9s sampling, 1s TX slot)
 [RADIO] Node 1 MAC Address : 34:85:18:XX:XX:XX
 [RADIO] 2.4 GHz Radio Channel: 6
@@ -323,6 +320,6 @@ TDMA Timeline: 10s Superframe (9s sampling, 1s TX slot)
 | Node 2 fails to connect to Wi-Fi | Incorrect SSID / password or 5 GHz only | Verify credentials in `node2_gateway/config.h`. ESP32 only supports 2.4 GHz networks. |
 | Node 2 HTTP returns -1 or connection refused | Host firewall blocking port 8000 or wrong IP | Add Windows firewall rule: `netsh advfirewall firewall add rule name=SmartWater dir=in action=allow protocol=TCP localport=8000`. Verify `BACKEND_HOST` IP matches `python run_app.py --esp`. |
 | Temperature reads -127.0 °C | DS18B20 disconnected or missing pull-up resistor | Connect a 4.7 kΩ pull-up resistor between GPIO 5 (Data) and 3.3V. |
-| TDS reading is 0.0 or unchanged | GPIO 21 is not ADC-capable on classic DevKit V1 | Confirm board hardware. Rewiring to an ADC pin requires project approval as noted in hardware caveats. |
+| TDS reading is 0.0 or unstable | Probe unplugged, powered from wrong rail, or wired to old GPIO 21 | Verify the TDS analog output is wired to **GPIO 34 (`ADC1_CH6`)**, powered cleanly within 3.3 V analog limits, and probe is immersed. |
 | Packets rejected (`Rejected > 0`) | RF corruption or mismatched firmware version | Ensure both nodes are flashed with the matching `protocol_espnow.h`. Relocate boards closer to test RF link. |
 | Queue dropped frames (`Queue Dropped > 0`) | Network latency or backend offline | FreeRTOS queue saturated. Verify Wi-Fi signal strength and host responsiveness. |

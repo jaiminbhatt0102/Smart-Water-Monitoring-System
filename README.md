@@ -41,13 +41,14 @@ An end-to-end IoT and machine-learning prototype for monitoring pipeline **inlet
 | **2** | **Flow Sensor – Outlet** | Downstream flow-rate measurement (`YF-S201`-style Hall-effect, L/min) | `GPIO 4` (`INPUT_PULLUP`, `FALLING` ISR) |
 | **3** | **Breadboard** | Prototyping power distribution and sensor signal connections | — |
 | **4** | **Jumper Wires** | Power & signal routing between ESP32 and pipeline sensors | — |
-| **5** | **Sensors (Inside Tube)** | Temperature (`DS18B20`, °C) & Water Quality (`TDS` probe, ppm) | Temp: `GPIO 5` (1-Wire + 4.7 kΩ pull-up) · TDS: `GPIO 21` (see caution) |
+| **5** | **Sensors (Inside Tube)** | Temperature (`DS18B20`, °C) & Water Quality (`TDS` probe, ppm) | Temp: `GPIO 5` (1-Wire + 4.7 kΩ pull-up) · TDS: `GPIO 34` (`ADC1_CH6`) |
 | **6** | **Flow Sensor – Inlet** | Upstream flow-rate measurement (`YF-S201`-style Hall-effect, L/min) | `GPIO 2` (`INPUT_PULLUP`, `FALLING` ISR) |
 
 > [!CAUTION]
 > **Hardware Pin & Voltage Warnings:**
-> 1. **GPIO 21 on Classic ESP32:** The sketches preserve TDS on `GPIO 21`, which is **not an ADC input** on the classic ESP32 DevKit V1 / ESP-WROOM-32 (default I2C SDA). Do not rely on TDS readings from that board unless you verify ADC support on your exact ESP32 variant or intentionally rewire TDS to a valid ADC pin (such as `GPIO 32–36` or `39`) with explicit project approval.
-> 2. **5 V Signal Protection:** `YF-S201` sensors commonly run at 5 V. Protect ESP32 `3.3 V` GPIO inputs with appropriate level shifting or voltage dividers.
+> 1. **TDS Pin (`GPIO 34` / `ADC1_CH6`):** Updated from the original `GPIO 21` (which is not ADC-capable on classic ESP32 DevKit V1) to **`GPIO 34`**, an input-only **ADC1** pin (`0–3.3 V` max) that works alongside 2.4 GHz Wi-Fi / ESP-NOW without ADC2 conflicts.
+> 2. **5 V Signal Protection:** `YF-S201` flow sensors and some TDS boards can output up to 5 V. Protect ESP32 `3.3 V` GPIO inputs with appropriate level shifting or voltage dividers.
+> 3. **Boot Pin Note (`GPIO 2`):** `FLOW1_PIN` (`GPIO 2`) is a boot-strapping pin on classic ESP32; avoid holding it HIGH externally during firmware flashing.
 
 ### Sensor Defaults & Thresholds
 
@@ -66,7 +67,7 @@ All thresholds live in [`smartwater_backend/configs/default.yaml`](smartwater_ba
 ```mermaid
 flowchart LR
     subgraph N1["Node 1 — Sensor Node (ESP32)"]
-        S["Inlet Flow (GPIO 2)<br/>Outlet Flow (GPIO 4)<br/>DS18B20 Temp (GPIO 5)<br/>TDS Probe (GPIO 21)"] --> TDMA["10s TDMA Superframe<br/>0–9s: 9 samples @ 1 Hz<br/>9–10s: ESP-NOW TX"]
+        S["Inlet Flow (GPIO 2)<br/>Outlet Flow (GPIO 4)<br/>DS18B20 Temp (GPIO 5)<br/>TDS Probe (GPIO 34)"] --> TDMA["10s TDMA Superframe<br/>0–9s: 9 samples @ 1 Hz<br/>9–10s: ESP-NOW TX"]
     end
 
     subgraph N2["Node 2 — Gateway (ESP32)"]

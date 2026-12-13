@@ -2,8 +2,8 @@
  * SMART WATER MANAGEMENT - NODE 1 (SENSOR / TDMA TRANSMITTER)
  * Board: ESP32 DevKit V1 / classic ESP32
  *
- * Keeps the pin assignments from the supplied SENSORS.ino:
- * FLOW1=GPIO2, FLOW2=GPIO4, TDS=GPIO21, DS18B20=GPIO5.
+ * Sensor pin assignments:
+ * FLOW1=GPIO2, FLOW2=GPIO4, TDS=GPIO34 (ADC1_CH6), DS18B20=GPIO5.
  *
  * TDMA superframe: 10 seconds
  *   0-9 seconds: acquire 9 samples, one sample per second
@@ -12,10 +12,8 @@
  * IMPORTANT:
  * 1) Set ESPNOW_CHANNEL to the fixed 2.4 GHz channel used by the Wi-Fi
  *    router to which Node 2 connects (1, 6, or 11 are typical choices).
- * 2) On the classic ESP32 DevKit V1, GPIO21 is NOT ADC-capable.
- *    The requested TDS pin is intentionally preserved here, but analogRead()
- *    on GPIO21 will not produce a valid TDS measurement on that board.
- *    Verify the exact ESP32 variant before relying on TDS data.
+ * 2) GPIO34 is an ADC1 input-only pin (3.3V max) and works alongside ESP-NOW.
+ *    Protect ESP32 GPIO inputs from 5V sensor outputs.
  * 3) This firmware sends a custom, CRC-protected ESP-NOW batch frame to Node 2.
  *    Node 2 converts it to JSON and uses README_RUN.md's /ingest/raw endpoint.
  *    It does NOT claim compatibility with the backend's separate 92-byte
@@ -29,10 +27,10 @@
 #include <DallasTemperature.h>
 #include <math.h>
 
-// -------- Original sensor pin configuration: DO NOT CHANGE --------
+// -------- Sensor pin configuration --------
 static const uint8_t FLOW1_PIN = 2;
 static const uint8_t FLOW2_PIN = 4;
-static const uint8_t TDS_PIN   = 21;
+static const uint8_t TDS_PIN   = 34; // ADC1_CH6 (input-only, 3.3V max)
 static const uint8_t TEMP_PIN  = 5;
 
 // -------- Radio / TDMA configuration --------
@@ -290,9 +288,9 @@ void setup() {
   delay(800); // allow first DS18B20 conversion to finish
 
   Serial.println("\n=== SMART WATER NODE 1: SENSOR + TDMA ===");
-  Serial.println("Original sensor pins preserved: FLOW1=2 FLOW2=4 TDS=21 TEMP=5");
+  Serial.printf("Sensor pins: FLOW1=%u FLOW2=%u TDS=%u (ADC1) TEMP=%u\n",
+                FLOW1_PIN, FLOW2_PIN, TDS_PIN, TEMP_PIN);
   Serial.println("TDMA frame=10 s | sensing/buffering=9 s | TX slot=1 s");
-  Serial.println("WARNING: GPIO21 is not ADC-capable on classic ESP32 DevKit V1.");
 
   startEspNow();
   lastFlowSampleMs = millis();

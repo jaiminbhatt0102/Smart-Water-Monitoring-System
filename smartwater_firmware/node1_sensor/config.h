@@ -4,29 +4,23 @@
 #include <stdint.h>
 
 // =============================================================================
-// HARDWARE PIN CONFIGURATION — DO NOT CHANGE
-// Preserves the exact pinout from the supplied SENSORS.ino specification:
-//   FLOW1 (Inlet flow sensor)     : GPIO 2
-//   FLOW2 (Outlet flow sensor)    : GPIO 4
-//   TDS (Analog TDS sensor)       : GPIO 21  [SEE HARDWARE WARNING BELOW]
-//   TEMP (DS18B20 1-Wire bus)     : GPIO 5
+// HARDWARE PIN CONFIGURATION
+//   FLOW1 (Inlet flow sensor)     : GPIO 2   (Digital interrupt, INPUT_PULLUP)
+//   FLOW2 (Outlet flow sensor)    : GPIO 4   (Digital interrupt, INPUT_PULLUP)
+//   TDS (Analog TDS sensor)       : GPIO 34  (ADC1_CH6, input-only, 3.3V max)
+//   TEMP (DS18B20 1-Wire bus)     : GPIO 5   (Requires 4.7 kOhm pull-up to 3.3V)
 // =============================================================================
 static const uint8_t FLOW1_PIN = 2;
 static const uint8_t FLOW2_PIN = 4;
-static const uint8_t TDS_PIN   = 21;
+static const uint8_t TDS_PIN   = 34;
 static const uint8_t TEMP_PIN  = 5;
 
 // =============================================================================
-// CRITICAL HARDWARE CAVEAT: GPIO21 ADC LIMITATION
-// On a classic ESP32 DevKit V1 (ESP-WROOM-32), GPIO21 is a digital GPIO (I2C SDA)
-// and is NOT connected to ADC1 or ADC2. analogRead(21) will not yield valid
-// analog voltage readings on classic ESP32 hardware.
-//
-// Per project requirements, GPIO21 is strictly preserved here without alteration.
-// Valid analog TDS measurements require:
-//   a) Confirming an ESP32 chip variant where GPIO21 has ADC capability (e.g. ESP32-C3), OR
-//   b) Formal approval to rewire the TDS analog line to an ADC-capable pin (e.g. GPIO 32-36, 39).
-// Fabricated TDS readings are strictly prohibited.
+// HARDWARE NOTES:
+// - GPIO 34 is on ADC1 (ADC1_CH6), so analogRead(TDS_PIN) works reliably even
+//   while the 2.4 GHz Wi-Fi / ESP-NOW radio is active (ADC2 pins conflict).
+// - GPIO 34 is input-only (no internal pull-up/pull-down) and 3.3V max.
+// - Protect 3.3V ESP32 GPIO inputs if any sensor module outputs 5V signals.
 // =============================================================================
 
 // =============================================================================

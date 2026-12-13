@@ -94,9 +94,9 @@
 | 6.2 | GPIO4 flow sensor 2 ISR counts pulses; L/min value is non-zero with water flowing | Serial monitor | 🔲 |
 | 6.3 | GPIO5 DS18B20 temperature reads a plausible value (15–35 °C) | Serial monitor | 🔲 |
 | 6.4 | Disconnected DS18B20 returns −127.0 °C and is logged as error; firmware does not crash | Unplug DS18B20 wire | 🔲 |
-| 6.5 | GPIO21 TDS WARNING is printed at boot and in each sample log | Serial monitor | ✅ (code) / 🔲 (physical) |
-| 6.6 | GPIO21 on classic ESP32 DevKit V1 produces 0 or garbage analog reading — documented limitation | Serial monitor | 🔲 |
-| 6.7 | On a confirmed ADC-capable ESP32 variant (e.g. ESP32-S2 ADC2 rewired to ADC1 pin), TDS reads a plausible ppm value | Hardware confirmation needed | 🔲 |
+| 6.5 | Boot banner logs configured pins (`FLOW1=2`, `FLOW2=4`, `TDS=34`, `TEMP=5`) | Serial monitor | 🔲 |
+| 6.6 | GPIO34 (`ADC1_CH6`) reads plausible TDS voltage/ppm while ESP-NOW TX is active | Serial monitor | 🔲 |
+| 6.7 | Analog TDS reading scales sensibly between clean water and salted test water | Physical calibration test | 🔲 |
 | 6.8 | Calibration constant 450 pulses/litre matches actual meter reading over measured volume | Physical calibration test | 🔲 |
 
 ---
@@ -152,7 +152,7 @@ Fill in after physical testing:
 | Dashboard shows live data | | | | |
 | `--record leak_test.csv` run completed | | | | |
 | `--evaluate leak_test.csv` passed | | | | |
-| GPIO21 TDS limitation confirmed on DevKit V1 | | | | |
+| GPIO34 (`ADC1_CH6`) TDS reading verified | | | | |
 | Flow sensor calibration verified | | | | |
 
 ---
