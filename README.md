@@ -65,7 +65,9 @@ flowchart LR
 
 ## Hardware Setup
 
-![Smart Water Monitoring Pipeline](assets/smart_water_pipeline.jpg)
+<p align="center">
+  <img src="assets/smart_water_pipeline.jpg" alt="Smart Water Monitoring Pipeline" width="720" />
+</p>
 
 ### Pipeline Components & Pin Mapping
 
